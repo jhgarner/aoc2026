@@ -1,0 +1,47 @@
+cabal-version:      3.14
+name:               aoc2026
+version:            0.1.0.0
+-- synopsis:
+-- description:
+license:            BSD-3-Clause
+license-file:       LICENSE
+author:             Jack
+maintainer:         jacksonhgarner@outlook.com
+-- copyright:
+build-type:         Simple
+extra-doc-files:    CHANGELOG.md
+-- extra-source-files:
+
+common warnings
+    ghc-options: -Wall
+
+executable aoc2026
+    import:           warnings
+    main-is:          Main.hs
+    other-modules: Parser, Grid, Day1, Map
+    -- other-extensions:
+    build-depends:    base ^>=4.22.0.0,
+                      text,
+                      effectful,
+                      effectful-th,
+                      vector,
+                      transformers,
+                      vector,
+                      monad-loops,
+                      containers,
+                      data-fix,
+                      free,
+                      semigroupoids,
+                      comonad,
+                      distributive,
+    hs-source-dirs:   app
+    default-language: GHC2024
+    default-extensions:
+      OverloadedStrings
+      BlockArguments
+      TypeFamilies
+      MultiWayIf
+      TypeAbstractions
+      RecordWildCards
+      AllowAmbiguousTypes
+      UndecidableInstances
