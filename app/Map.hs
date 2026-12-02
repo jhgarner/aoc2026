@@ -18,5 +18,11 @@ instance (Ord k, Semigroup v) => Monoid (Map k v) where
 mapOf :: k -> v -> Map k v
 mapOf k v = Map $ M.singleton k v
 
+valOf :: (Ord k) => Map k v -> k -> Maybe v
+valOf (Map m) k = M.lookup k m
+
+update :: (Ord k) => (v -> v) -> k -> Map k v -> Map k v
+update f k (Map m) = Map $ M.update (Just . f) k m
+
 foldMapWithKey :: (Monoid a) => (k -> v -> a) -> Map k v -> a
 foldMapWithKey f (Map m) = M.foldrWithKey (\k v a -> f k v <> a) mempty m

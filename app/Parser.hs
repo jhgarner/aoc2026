@@ -9,6 +9,7 @@ import Data.Text
 import Data.Text.Read as TR
 import Effectful
 import Effectful.Error.Static
+import Effectful.NonDet
 import Effectful.State.Static.Local
 import Prelude hiding (drop, length, null, takeWhile)
 
@@ -17,7 +18,10 @@ import Prelude hiding (drop, length, null, takeWhile)
 -- combinators.
 
 parseText :: Parser a -> Text -> a
-parseText (Parser parser) t = runPureEff $ runErrorNoCallStackWith (error . unpack) $ evalState (ParserState t) parser
+parseText (Parser parser) t =
+  runPureEff
+    $ runErrorNoCallStackWith (error . unpack)
+    $ evalState (ParserState t) parser
 
 isComplete :: ParserState -> Bool
 isComplete (ParserState remaining) = null remaining
@@ -27,7 +31,16 @@ data ParserState = ParserState {readState :: Text}
 newtype Parser a = Parser (Eff [State ParserState, Error Text] a)
   deriving (Functor, Applicative, Monad)
 
-instance IsString (Parser ()) where
+instance Alternative Parser where
+  lhs <|> rhs =
+    trying lhs >>= \case
+      Left _ -> rhs
+      Right a -> pure a
+  empty = failParser "Empty Alternative"
+
+instance MonadPlus Parser
+
+instance (a ~ ()) => IsString (Parser a) where
   fromString = expect . pack
 
 expect :: Text -> Parser ()
