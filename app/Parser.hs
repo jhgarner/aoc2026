@@ -1,5 +1,6 @@
 module Parser where
 
+import Control.Applicative
 import Control.Monad
 import Control.Monad.Loops
 import Data.Either
@@ -9,7 +10,6 @@ import Data.Text
 import Data.Text.Read as TR
 import Effectful
 import Effectful.Error.Static
-import Effectful.NonDet
 import Effectful.State.Static.Local
 import Prelude hiding (drop, length, null, takeWhile)
 

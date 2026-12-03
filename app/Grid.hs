@@ -1,8 +1,13 @@
 module Grid where
 
+import Control.Monad
+import Control.Monad.ST (runST)
+import Data.Foldable
+import Data.Functor.Identity
 import Data.Kind
 import Data.Maybe
-import Data.Vector
+import Data.Vector hiding (zip)
+import Data.Vector.Mutable qualified as M
 
 -- Utilities for dealing with grids and arrays.
 
@@ -22,6 +27,17 @@ instance Indexable Vector where
 data Grid a = Grid {width :: Int, height :: Int, vec :: Vector a}
   deriving (Functor, Foldable)
 
+gridOf :: [[a]] -> Grid a
+gridOf [] = Grid 0 0 mempty
+gridOf as@(row : _) = Grid{..}
+ where
+  width = Prelude.length row
+  height = Prelude.length as
+  vec = runST do
+    builder <- M.new $ width * height
+    traverse_ (\(i, a) -> M.write builder i a) $ zip [0 ..] $ join as
+    freeze builder
+
 instance Indexable Grid where
   type Index Grid = (Int, Int)
   getAt (Grid{..}) (x, y)
@@ -31,6 +47,9 @@ instance Indexable Grid where
 
 class (Indexable array) => Window (f :: Type -> Type) (array :: Type -> Type) where
   sliceOf :: Index array -> a -> array a -> f a
+
+instance (Indexable array) => Window Identity array where
+  sliceOf i def arr = Identity $ fromMaybe def $ arr `getAt` i
 
 data Around a = Around {before :: a, this :: a, after :: a}
   deriving (Functor)
