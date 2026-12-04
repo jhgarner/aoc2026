@@ -41,8 +41,5 @@ instance Semigroup Instruction where
     | lhs == rhs = lhs
     | otherwise = Invalid
 
-instance Monoid Instruction where
-  mempty = Any
-
 part2 :: [[Instruction]] -> Int
 part2 = findCombo . join
