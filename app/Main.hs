@@ -1,7 +1,7 @@
 module Main where
 
 import Data.Text.IO qualified as TIO
-import Day5 (parser, part1, part2)
+import Day6 (parser, part1, part2)
 import Parser (parseText)
 
 main :: IO ()
