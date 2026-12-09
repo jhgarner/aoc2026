@@ -78,7 +78,7 @@ fromReader :: TR.Reader a -> Parser a
 fromReader reader = do
   input <- peekRest
   case reader input of
-    Left e -> failParser $ pack e
+    Left e -> failParser $ pack e <> " parsing: " <> input
     Right (a, rest) -> putRest rest $> a
 
 parseTo :: Text -> Parser a -> Parser a
@@ -90,6 +90,11 @@ parseTo breakPoint inner = do
   putRest rest
   unless (null rest) $ expect breakPoint
   pure a
+
+takeRest :: Parser Text
+takeRest = do
+  rest <- peekRest
+  putRest "" $> rest
 
 lineOf :: Parser a -> Parser a
 lineOf = parseTo "\n"

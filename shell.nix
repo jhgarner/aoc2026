@@ -23,5 +23,6 @@ pkgs.mkShell {
     pkgs.libevdev
     pkgs.udev
     pkgs.libcap
+    pkgs.z3
   ];
 }

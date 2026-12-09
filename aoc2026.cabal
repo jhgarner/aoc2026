@@ -18,7 +18,7 @@ common warnings
 executable aoc2026
     import:           warnings
     main-is:          Main.hs
-    other-modules: Parser, Grid, Day1, Day2, Day3, Day4, Day5, Day6, Map
+    other-modules: Parser, Grid, Day1, Day2, Day3, Day4, Day5, Day6, Day7, Map
     -- other-extensions:
     build-depends:    base ^>=4.22.0.0,
                       text,
@@ -37,6 +37,9 @@ executable aoc2026
                       semialign,
                       split,
                       search-algorithms,
+                      array,
+                      logict,
+                      grisette,
     hs-source-dirs:   app
     default-language: GHC2024
     default-extensions:
