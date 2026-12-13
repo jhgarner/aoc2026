@@ -24,5 +24,7 @@ pkgs.mkShell {
     pkgs.udev
     pkgs.libcap
     pkgs.z3
+    pkgs.blas
+    pkgs.lapack
   ];
 }

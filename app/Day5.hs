@@ -1,6 +1,5 @@
 module Day5 where
 
-import Control.Applicative
 import Control.Monad
 import Control.Monad.Trans.State.Strict
 import Data.Containers.ListUtils (nubOrd)
@@ -9,6 +8,7 @@ import Data.Functor.Identity
 import Data.Set (Set, insert, member)
 import Numeric (showOct)
 import Parser
+import Prelude hiding ((*>), (<*))
 
 data Op = Num Int | Mul Int | Div Int | Swap Int Int | Oct | Bksp
   deriving (Eq, Ord, Show)

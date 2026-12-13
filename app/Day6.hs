@@ -13,11 +13,12 @@ import Data.Set (Set)
 import Data.Set qualified as S
 import Map
 import Parser
+import Prelude hiding ((*>), (<*))
 
 data Light = Light Int [Int]
 
 parser :: Parser [Light]
-parser = linesOf $ Light <$> int <*> ("-" *> (int `sepBy` ","))
+parser = linesOf $ Light <$> int <*> "-" *> (int `sepBy` ",")
 
 -- This is really bad and the code is really gross.
 

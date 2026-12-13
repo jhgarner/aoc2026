@@ -9,4 +9,4 @@ main = do
   input <- TIO.getContents
   let parsed = parseText parser input
   print $ part1 parsed
-  print =<< part2 parsed
+  print $ part2 parsed

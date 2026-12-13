@@ -38,3 +38,8 @@ filterVals p (Map m) = Map $ M.filter p m
 
 without :: (Ord k) => Map k v -> k -> Map k v
 without (Map m) k = Map $ M.delete k m
+
+newtype Only a = Only {getOnly :: a}
+
+instance Semigroup (Only a) where
+  _ <> _ = error "Attempt to combine multiple Only values"

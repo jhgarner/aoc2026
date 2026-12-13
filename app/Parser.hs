@@ -1,4 +1,4 @@
-module Parser where
+module Parser (asum, module Parser) where
 
 import Control.Applicative
 import Control.Monad
@@ -11,11 +11,20 @@ import Data.Text.Read as TR
 import Effectful
 import Effectful.Error.Static
 import Effectful.State.Static.Local
-import Prelude hiding (drop, length, null, takeWhile)
+import Prelude hiding (drop, length, null, takeWhile, (*>), (<*))
+import Prelude qualified as P
 
 -- My own parsing library designed around splitting text into subparts that are
 -- parsed independently. I find this more intuitive than the normal parser
 -- combinators.
+
+infixl 5 <*, *>
+
+(*>) :: (Applicative f) => f a -> f b -> f b
+(*>) = (P.*>)
+
+(<*) :: (Applicative f) => f a -> f b -> f a
+(<*) = (P.<*)
 
 parseText :: Parser a -> Text -> a
 parseText (Parser parser) t =
@@ -95,6 +104,9 @@ takeRest :: Parser Text
 takeRest = do
   rest <- peekRest
   putRest "" $> rest
+
+upTo :: Text -> Parser Text
+upTo to = parseTo to takeRest
 
 lineOf :: Parser a -> Parser a
 lineOf = parseTo "\n"
