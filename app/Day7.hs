@@ -4,15 +4,17 @@
 module Day7 where
 
 import Control.Applicative
+import Control.Arrow (first, (***))
 import Control.Monad
 import Control.Monad.Logic
+import Control.Monad.Trans.Class
+import Control.Monad.Trans.State.Strict
 import Data.Array
+import Data.Functor.Identity
 import Data.Maybe
 import Data.Semigroup
-import Data.Set
-import Data.Text (Text, pack, unpack)
-
--- import Debug.Trace
+import Data.Set hiding (foldl', toList)
+import Data.Text (Text)
 import Map
 import Parser
 
@@ -59,153 +61,89 @@ part1 instrs = get "SHOVEL"
     let (xFrom, yFrom) = get from
     ((xFrom + dx), (yFrom + dy))
 
-newtype Term = Term {factor :: Rational}
-  deriving (Show, Num)
-  deriving (Semigroup, Monoid) via Sum Term
+data Term = Term Rational Rational
+  deriving (Show, Eq, Ord)
 
-data Equation = Equation {terms :: Map Text (Term, Set Text), const :: Rational}
-  deriving (Show)
+instance Semigroup Term where
+  Term lx ly <> Term rx ry = Term (lx + rx) (ly + ry)
 
-addingTerm :: Equation -> Text -> Term -> Equation
-addingTerm eq name term = eq{terms = eq.terms <> mapOf name (term, mempty)}
+newtype Factor = Factor Rational
+  deriving (Show, Num, Fractional, Eq, Ord)
+  deriving (Semigroup) via Sum Rational
 
-rewrite :: Equation -> Text -> Term -> Equation
-rewrite eq name term = eq{terms = eq.terms <> mapOf name (term, mempty)}
+mul :: Term -> Factor -> Term
+mul (Term x y) (Factor f) = Term (x * f) (y * f)
 
-part2 :: [Instr] -> (Int, Int)
-part2 instrs = observe do
-  (name, x, y) <- locations mempty "X"
-  traceShowM ("Trying", name)
+data Equation = Equation {terms :: Map Text (Factor, Set Text), const :: Term}
+  deriving (Show, Ord, Eq)
+
+instance Semigroup Equation where
+  lhs <> rhs = Equation (filterVals clean $ lhs.terms <> rhs.terms) (lhs.const <> rhs.const)
+   where
+    clean :: (Factor, Set Text) -> Bool
+    clean (0, _) = False
+    clean _ = True
+
+-- addingTerm :: Equation -> Text -> Term -> Equation
+-- addingTerm eq name term = eq{terms = eq.terms <> mapOf name (term, mempty)}
+
+addOrigin :: Equation -> Text -> Equation
+addOrigin eq name = eq{terms = fmap (<> (0, singleton name)) eq.terms}
+
+withFactor :: Equation -> Factor -> Equation
+withFactor eq fact = eq{terms = fmap (\(f, s) -> (f * fact, s)) eq.terms, const = mul eq.const fact}
+
+hasNoLoop :: Equation -> Text -> Equation -> Bool
+hasNoLoop eq name to = fromMaybe False do
+  (_, alreadyTried) <- eq.terms `valOf` name
+  pure $ any (`member` alreadyTried) $ keysOf to.terms
+
+rewrite :: Equation -> Text -> Equation -> Equation
+rewrite eq name newEq = do
+  eq{terms = (eq.terms `without` name)} <> newEq
+
+fromInstr :: Instr -> Map Text [Equation]
+fromInstr (At name x y) = mapOf name [Equation mempty $ Term (fromIntegral x) (fromIntegral y)]
+fromInstr (Offset name x y from) =
+  mapOf name [Equation (mapOf from (1, mempty)) $ Term (fromIntegral x) (fromIntegral y)]
+    <> mapOf from [Equation (mapOf name (1, mempty)) $ Term (-fromIntegral x) (-fromIntegral y)]
+fromInstr (Between name from to) =
+  mapOf name [Equation (mapOf from (1 / 2, mempty) <> mapOf to (1 / 2, mempty)) $ Term 0 0]
+    <> mapOf from [Equation (mapOf name (1 / 2, mempty) <> mapOf to (-1 / 2, mempty)) $ Term 0 0]
+    <> mapOf to [Equation (mapOf name (1 / 2, mempty) <> mapOf from (-1 / 2, mempty)) $ Term 0 0]
+
+newtype OrdEquation = OrdEquation Equation
+  deriving (Eq, Show)
+
+instance Ord OrdEquation where
+  OrdEquation lhs `compare` OrdEquation rhs = length lhs.terms `compare` length rhs.terms
+
+part2 :: [Instr] -> IO (Rational, Rational)
+part2 instrs = flip evalStateT (mempty, singleton start) do
+  Term x y <- go 1
   pure (x, y)
  where
-  locations :: Set Text -> Text -> Logic (Text, Int, Int)
-  locations visited name = do
-    if name `member` visited then traceShowM ("Looped on", name, visited) else pure ()
-    guard $ not $ name `member` visited
-    let visited' = name `insert` visited
-    exactLocations name <|> offsets visited' name <|> betweens visited' name
-  exactLocations :: Text -> Logic (Text, Int, Int)
-  exactLocations target = asum $ flip mapMaybe instrs \case
-    At name x y | name == target -> Just do
-      traceShowM ("Exact", target)
-      pure (name, x, y)
-    _ -> Nothing
+  start = OrdEquation $ Equation (mapOf "X" (1, mempty)) $ Term 0 0
+  perfectRewrites = fromList $ mapMaybe (\case At name _ _ -> Just name; _ -> Nothing) instrs
+  rewrites =
+    foldMap fromInstr $
+      Prelude.filter
+        (\case Offset name _ _ _ -> not $ name `member` perfectRewrites; Between name _ _ -> not $ name `member` perfectRewrites; _ -> True)
+        instrs
 
-  offsets :: Set Text -> Text -> Logic (Text, Int, Int)
-  offsets visited target = do
-    asum $ flip mapMaybe instrs \case
-      Offset name dx dy from
-        | target == name -> Just do
-            traceShowM ("Trying Offset name", name, from)
-            (_, x, y) <- locations visited from
-            traceShowM ("Complete Offset name", name, from)
-            pure (name, x + dx, y + dy)
-        | target == from -> Just do
-            traceShowM ("Trying Offset from", name, from)
-            (_, x, y) <- locations visited name
-            traceShowM ("Complete Offset from", name, from)
-            pure (from, x - dx, y - dy)
-      _ -> Nothing
-
-  betweens :: Set Text -> Text -> Logic (Text, Int, Int)
-  betweens visited target = do
-    asum $ flip mapMaybe instrs \case
-      Between name from to
-        | to == target && from == to -> Just do
-            traceShowM ("Trying Between weird to", name, from, to)
-            (_, ax, ay) <- locations visited name
-            traceShowM ("Completed Between weird to", name, from, to)
-            pure (name, ax, ay)
-        | from == target && from == to -> Just do
-            traceShowM ("Trying Between weird from", name, from, to)
-            (_, ax, ay) <- locations visited name
-            traceShowM ("Completing Between weird from", name, from, to)
-            pure (name, ax, ay)
-        | name == target && name == to -> Just do
-            traceShowM ("Trying Between weird name", name, from, to)
-            (_, ax, ay) <- locations visited from
-            traceShowM ("Completing Between weird name", name, from, to)
-            pure (name, ax, ay)
-        | name == target && name == from -> Just do
-            traceShowM ("Trying Between weird name", name, from, to)
-            (_, ax, ay) <- locations visited to
-            traceShowM ("Completing Between weird name", name, from, to)
-            pure (name, ax, ay)
-        | from == target && from == to -> Just do
-            traceShowM ("Trying Between weird from", name, from, to)
-            (_, ax, ay) <- locations visited name
-            traceShowM ("Completing Between weird from", name, from, to)
-            pure (name, ax, ay)
-        | from == target && from == name -> Just do
-            traceShowM ("Trying Between weird from", name, from, to)
-            (_, ax, ay) <- locations visited to
-            traceShowM ("Completing Between weird from", name, from, to)
-            pure (name, ax, ay)
-        | to == target && to == from -> Just do
-            traceShowM ("Trying Between weird to", name, from, to)
-            (_, ax, ay) <- locations visited name
-            traceShowM ("Completing Between weird to", name, from, to)
-            pure (name, ax, ay)
-        | to == target && to == name -> Just do
-            traceShowM ("Trying Between weird to", name, from, to)
-            (_, ax, ay) <- locations visited from
-            traceShowM ("Completing Between weird to", name, from, to)
-            pure (name, ax, ay)
-        | name == target ->
-            Just $
-              asum
-                [ do
-                    traceShowM ("Trying Between name", name, from, to)
-                    (_, ax, ay) <- locations visited from
-                    (_, bx, by) <- locations visited to
-                    traceShowM ("Complete Between name", name, from, to)
-                    pure (name, (ax + bx) `div` 2, (ay + by) `div` 2)
-                , do
-                    let same = flip mapMaybe instrs \case
-                          Between name' from' to'
-                            | to' == to && from == from' && name /= name' -> Just name'
-                          _ -> Nothing
-                    traceShowM ("Trying Between name skip", name, from, to)
-                    (_, ax, ay) <- asum $ locations visited <$> same
-                    traceShowM ("Complete Between name skip", name, from, to)
-                    pure (name, ax, ay)
-                ]
-        | from == target ->
-            Just $
-              asum
-                [ do
-                    traceShowM ("Trying Between from", name, from, to)
-                    (_, ax, ay) <- locations visited name
-                    (_, bx, by) <- locations visited to
-                    traceShowM ("Complete Between from", name, from, to)
-                    pure (name, ax * 2 - bx, ay * 2 - by)
-                , do
-                    let same = flip mapMaybe instrs \case
-                          Between name' from' to'
-                            | name' == name && to == to' && from /= from' -> Just from'
-                          _ -> Nothing
-                    traceShowM ("Trying Between from skip", name, from, to)
-                    (_, ax, ay) <- asum $ locations visited <$> same
-                    traceShowM ("Complete Between from skip", name, from, to)
-                    pure (name, ax, ay)
-                ]
-        | to == target ->
-            Just $
-              asum
-                [ do
-                    traceShowM ("Trying Between to", name, from, to)
-                    (_, ax, ay) <- locations visited name
-                    (_, bx, by) <- locations visited from
-                    traceShowM ("Complete Between to", name, from, to)
-                    pure (name, ax * 2 - bx, ay * 2 - by)
-                , do
-                    let same = flip mapMaybe instrs \case
-                          Between name' from' to'
-                            | name' == name && from == from' && to /= to' -> Just to'
-                          _ -> Nothing
-                    traceShowM ("Trying Between to skip", name, from, to)
-                    (_, ax, ay) <- asum $ locations visited <$> same
-                    traceShowM ("Complete Between to skip", name, from, to)
-                    pure (name, ax, ay)
-                ]
-      _ -> Nothing
+  go :: Integer -> StateT (Set Equation, Set OrdEquation) IO Term
+  -- go 0 = fail "Out of fuel"
+  go fuel = do
+    (visited, q) <- get
+    let Just (OrdEquation eq) = lookupMin q
+    let nextEqs = fromList $ fmap OrdEquation $ observeAll do
+          when (eq `member` visited) do fail "Already checked"
+          (name, (factor, alreadyTried)) <- foldMapWithKey (\k v -> pure (k, v)) eq.terms
+          Just equivalents <- pure $ rewrites `valOf` name
+          to <- asum $ fmap pure equivalents
+          -- guard $ not $ any (`member` alreadyTried) $ keysOf to.terms
+          pure $ eq{terms = (eq.terms `without` name)} <> addOrigin (withFactor to factor) name
+    modify' $ insert eq *** (<> nextEqs)
+    if Prelude.null eq.terms
+      then pure eq.const
+      else go fuel
